@@ -2,7 +2,7 @@
 
 Documentation for the gell packages.
 
-- [PACKAGES.md](PACKAGES.md) - every gell package, grouped by role, with its npm and local versions and module system
+- [PACKAGES.md](PACKAGES.md) - every gell package, grouped by role, with its npm and local versions, module system and dependency on `gell`
 
 ## Updating PACKAGES.md
 
@@ -10,7 +10,7 @@ Documentation for the gell packages.
 npm run update
 ```
 
-This refreshes the **npm**, **Local** and **Module** columns of every table:
+This refreshes the **npm**, **Local**, **Module** and **gell** columns of every table:
 
 - **npm** - the `latest` dist-tag from the npm registry, or `unpublished` if the package isn't on npm
 - **Local** - the `version` from the package.json, in a `gell*` workspace directory, whose `name` matches the
@@ -18,6 +18,9 @@ This refreshes the **npm**, **Local** and **Module** columns of every table:
 - **Module** - `ESM`, `CommonJS` or `Mixed`, from the import/export or require/module.exports syntax of the
   package's `.js`, `.mjs` and `.cjs` files (node_modules and nested packages excluded), or `—` if it has no module
   code. Packages that exist only inside gell-promote are read from `gell-promote/<package>`
+- **gell** - the version range of the legacy `gell` package in the package's `dependencies` (prefixed `peer` or `dev`
+  when it is only in `peerDependencies` or `devDependencies`), `No` if it doesn't depend on `gell`, or `—` if it has no
+  package.json
 
 Groupings and summaries are written by hand and left as they are. The command also lists any `gell-*` directory in
 the workspace that isn't in PACKAGES.md yet, and any package whose local version differs from npm.
