@@ -2,13 +2,16 @@ import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { moduleSystem } from './module-system.mjs';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = path.resolve(process.env.GELL_WORKSPACE ?? path.join(docsRoot, '..'));
 const documentPath = path.join(docsRoot, 'PACKAGES.md');
 const registry = (process.env.NPM_REGISTRY ?? 'https://registry.npmjs.org').replace(/\/$/, '');
 
-const ROW = /^\| `([^`]+)` \| ([^|]*?) \| ([^|]*?) \| (.*)$/;
+const ROW = /^\| `([^`]+)` \| (.*) \|$/;
+const HEADER = '| Package | npm | Local | Module | Summary |';
+const SEPARATOR = '| --- | --- | --- | --- | --- |';
 const UNPUBLISHED = 'unpublished';
 const NONE = '—';
 
@@ -38,8 +41,32 @@ async function workspaceManifests() {
 const manifests = await workspaceManifests();
 const localVersion = (name) => manifests.get(name)?.version ?? NONE;
 
+function sourceDirectory(name) {
+  const candidates = [
+    manifests.get(name)?.directory,
+    name,
+    path.join('gell-promote', name),
+  ].filter(Boolean).map((directory) => path.join(workspace, directory));
+  return candidates.find((directory) => existsSync(directory));
+}
+
+async function localModule(name) {
+  const directory = sourceDirectory(name);
+  return (directory && (await moduleSystem(directory))) ?? NONE;
+}
+
+function parseRow(line) {
+  const match = line.match(ROW);
+  if (!match) return null;
+  const cells = match[2].split(' | ');
+  const [npm, local] = cells;
+  const module = cells.length > 3 ? cells[2] : NONE;
+  const summary = cells.slice(cells.length > 3 ? 3 : 2).join(' | ');
+  return { name: match[1], npm, local, module, summary };
+}
+
 const lines = (await readFile(documentPath, 'utf8')).split('\n');
-const names = lines.map((line) => line.match(ROW)?.[1]).filter(Boolean);
+const names = lines.map((line) => parseRow(line)?.name).filter(Boolean);
 
 const versions = new Map(
   await Promise.all(
@@ -49,26 +76,29 @@ const versions = new Map(
         return null;
       });
       const local = localVersion(name);
-      return [name, { npm, local }];
+      const module = await localModule(name);
+      return [name, { npm, local, module }];
     }),
   ),
 );
 
 const changes = [];
 const updated = lines.map((line) => {
-  const match = line.match(ROW);
-  if (!match) return line;
-  const [, name, oldNpm, oldLocal, rest] = match;
-  const { npm, local } = versions.get(name);
-  const newNpm = npm ?? oldNpm;
-  if (newNpm !== oldNpm) changes.push(`${name} npm: ${oldNpm} -> ${newNpm}`);
-  if (local !== oldLocal) changes.push(`${name} local: ${oldLocal} -> ${local}`);
-  return `| \`${name}\` | ${newNpm} | ${local} | ${rest}`;
+  if (/^\| Package \|/.test(line)) return HEADER;
+  if (/^\| ---( \| ---)+ \|$/.test(line)) return SEPARATOR;
+  const row = parseRow(line);
+  if (!row) return line;
+  const { npm, local, module } = versions.get(row.name);
+  const newNpm = npm ?? row.npm;
+  if (newNpm !== row.npm) changes.push(`${row.name} npm: ${row.npm} -> ${newNpm}`);
+  if (local !== row.local) changes.push(`${row.name} local: ${row.local} -> ${local}`);
+  if (module !== row.module) changes.push(`${row.name} module: ${row.module} -> ${module}`);
+  return `| \`${row.name}\` | ${newNpm} | ${local} | ${module} | ${row.summary} |`;
 });
 
 await writeFile(documentPath, updated.join('\n'));
 
-console.log(changes.length ? changes.join('\n') : `No version changes across ${names.length} packages.`);
+console.log(changes.length ? changes.join('\n') : `No changes across ${names.length} packages.`);
 
 const documented = new Set(names);
 const missing = [...manifests].filter(([name]) => !documented.has(name));
