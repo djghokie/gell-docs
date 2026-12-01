@@ -3,10 +3,12 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { moduleSystem } from './module-system.mjs';
+import { pageLink, writePackagePages } from './package-pages.mjs';
 
 const docsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const workspace = path.resolve(process.env.GELL_WORKSPACE ?? path.join(docsRoot, '..'));
 const documentPath = path.join(docsRoot, 'PACKAGES.md');
+const pagesPath = path.join(docsRoot, 'packages');
 const registry = (process.env.NPM_REGISTRY ?? 'https://registry.npmjs.org').replace(/\/$/, '');
 
 const COLUMNS = ['Package', 'npm', 'Local', 'Module', 'gell', 'Summary'];
@@ -44,6 +46,10 @@ async function workspaceManifests() {
       directory: entry.name,
       version: manifest.version ?? NONE,
       gell: gellDependency(manifest),
+      description: manifest.description,
+      dependencies: Object.entries({ ...manifest.peerDependencies, ...manifest.dependencies })
+        .filter(([name]) => /^gell(-|$)/.test(name))
+        .sort(([a], [b]) => a.localeCompare(b)),
     });
   }
   return manifests;
@@ -51,18 +57,16 @@ async function workspaceManifests() {
 
 const manifests = await workspaceManifests();
 
-function sourceDirectory(name) {
-  const candidates = [
-    manifests.get(name)?.directory,
-    name,
-    path.join('gell-promote', name),
-  ].filter(Boolean).map((directory) => path.join(workspace, directory));
-  return candidates.find((directory) => existsSync(directory));
+function sourceDirectories(name) {
+  const own = manifests.get(name)?.directory ?? name;
+  return [own, path.join('gell-promote', name)].filter(
+    (directory, index, all) => all.indexOf(directory) === index && existsSync(path.join(workspace, directory)),
+  );
 }
 
 async function localModule(name) {
-  const directory = sourceDirectory(name);
-  return (directory && (await moduleSystem(directory))) ?? NONE;
+  const [directory] = sourceDirectories(name);
+  return (directory && (await moduleSystem(path.join(workspace, directory)))) ?? NONE;
 }
 
 const splitCells = (line) => line.slice(2, -2).split(/(?<!\\) \| /);
@@ -70,7 +74,7 @@ const joinCells = (cells) => `| ${cells.join(' | ')} |`;
 const escapeCell = (value) => value.replace(/(?<!\\)\|/g, '\\|');
 const isHeader = (line) => line.startsWith('| Package |');
 const isSeparator = (line) => /^\| ---( \| ---)+ \|$/.test(line);
-const packageName = (line) => line.match(/^\| `([^`]+)` \|/)?.[1];
+const packageName = (line) => line.match(/^\| \[?`([^`]+)`/)?.[1];
 
 const lines = (await readFile(documentPath, 'utf8')).split('\n');
 const names = lines.map(packageName).filter(Boolean);
@@ -93,8 +97,13 @@ const facts = new Map(
 );
 
 const changes = [];
+const pages = [];
 let columns = COLUMNS;
+let section = null;
+let subsection = null;
 const updated = lines.map((line) => {
+  if (line.startsWith('## ')) [section, subsection] = [line.slice(3).trim(), null];
+  if (line.startsWith('### ')) subsection = line.slice(4).trim();
   if (isHeader(line)) {
     columns = splitCells(line);
     return joinCells(COLUMNS);
@@ -109,12 +118,32 @@ const updated = lines.map((line) => {
   for (const column of GENERATED) {
     if (row[column] !== (old[column] ?? NONE)) changes.push(`${name} ${column}: ${old[column] ?? NONE} -> ${row[column]}`);
   }
+  row.Package = `[\`${name}\`](${pageLink(name)})`;
+  pages.push({
+    ...row,
+    name,
+    summary: row.Summary,
+    group: subsection ? `${section} › ${subsection}` : section,
+    directories: sourceDirectories(name),
+    description: manifests.get(name)?.description,
+    dependsOn: manifests.get(name)?.dependencies ?? [],
+    usedBy: [...manifests]
+      .filter(([, manifest]) => manifest.dependencies.some(([dependency]) => dependency === name))
+      .map(([dependent]) => dependent)
+      .sort(),
+  });
   return joinCells(COLUMNS.map((column) => row[column] ?? NONE));
 });
 
 await writeFile(documentPath, updated.join('\n'));
+const { written, stale } = await writePackagePages(pagesPath, pages);
 
 console.log(changes.length ? changes.join('\n') : `No changes across ${names.length} packages.`);
+if (written.length) console.log(`\nWrote ${written.length} package page(s) in packages/.`);
+if (stale.length) {
+  console.log('\nPages in packages/ for packages no longer in PACKAGES.md (delete them by hand):');
+  for (const name of stale) console.log(`  ${name}`);
+}
 
 const documented = new Set(names);
 const missing = [...manifests].filter(([name]) => !documented.has(name));
