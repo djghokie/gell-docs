@@ -8,7 +8,7 @@ The framework itself and the building blocks that most other packages depend on.
 | --- | --- | --- | --- |
 | `gell-state` | 1.0.0 | 1.0.0 | Object state management (snapshots, partial snapshots, attributes) |
 | `gell-future` | 1.0.0 | 1.0.0 | "Future" features incubated ahead of inclusion elsewhere |
-| `gell-streamz` | 0.2.0 | — | Stream processing (external dependency; no directory here) |
+| `gell-streamz` | 0.2.0 | 0.2.0 | Stream processing (in the `gell-stream` directory) |
 | `gell-dependency` | 1.0.0 | 1.0.0 | Dependency injection |
 | `gell-domain` | 1.1.2 | 1.1.2 | Domain modeling: types, events and rules |
 | `gell-session` | 1.12.0 | 1.12.0 | Time-based (lifecycle) entities; the successor to `gell-event` |
@@ -56,6 +56,7 @@ Browser applications, HTTP and the protocols around them.
 | --- | --- | --- | --- |
 | `gell-web` | 0.6.0 | 0.6.0 | Browser applications: identity, members, users, stores and the handler bus _(promote too)_ |
 | `gell-auth` | unpublished | — | Authentication and authorization built on `next-auth` _(promote)_ |
+| `gell-identity` | unpublished | 0.0.1 | Identities |
 | `gell-http` | 0.8.0 | 0.8.0 | HTTP-based systems |
 | `gell-cookie` | 0.4.0 | 0.4.0 | Cookies |
 | `gell-jwt` | unpublished | 0.0.1 | JSON Web Tokens |

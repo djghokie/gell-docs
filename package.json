@@ -1,0 +1,15 @@
+{
+  "name": "gell-docs",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Documentation for the gell packages",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "update": "node scripts/update.mjs"
+  },
+  "author": "Daniel Gay",
+  "license": "ISC"
+}
